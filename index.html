@@ -407,6 +407,18 @@ body.force-pc{min-width:1100px;}
 .ls-chip.on{background:#EA4335;border-color:#EA4335;color:#fff;}
 body.m .ls-row{flex-wrap:nowrap;overflow-x:auto;} body.m .lsbar{padding:12px 12px 8px;border-radius:18px;} body.m .ls-i{width:68px;} body.m .ls-i img{width:52px;height:52px;}
 
+
+.card .hint{display:none !important;} .card h3{margin-bottom:12px;} .card h3 + .sub{margin-top:-6px;} .card .sub:empty{display:none;}
+table.heat th.hc{white-space:normal;word-break:normal;overflow-wrap:break-word;hyphens:auto;line-height:1.15;vertical-align:bottom;min-width:78px;max-width:118px;font-size:11px;padding:2px 4px 6px;}
+table.heat th.hr{white-space:normal;line-height:1.2;min-width:150px;}
+.lg-p{font-style:normal;font-weight:600;color:var(--text-soft);font-size:11.5px;}
+.ls-wrap{display:flex;gap:16px;align-items:flex-start;}
+.ls-wrap .ls-row{flex:1;min-width:0;}
+.ls-side{flex:none;display:flex;flex-direction:column;gap:8px;padding-top:6px;}
+.ls-side .ls-chip{margin:0;text-align:center;width:100%;}
+body.m .ls-wrap{flex-direction:column;gap:6px;} body.m .ls-side{flex-direction:row;overflow-x:auto;padding:2px 0 4px;width:100%;} body.m .ls-side .ls-chip{width:auto;}
+.sel-lock:disabled{opacity:.85;}
+
 @media print{.side,.topbar,.filters,.btn{display:none !important;}.main{margin:0;}}
 </style>
 </head>
@@ -801,7 +813,7 @@ function donut(el,items,o={}){
     a0=a1;
   });
   el.innerHTML=`<div class="donut-wrap"><svg width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="${esc(o.title||'')}">${paths}<text x="80" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, Inter, sans-serif" font-weight="800" font-size="26" class="tx">${o.center!=null?o.center:tot}</text><text x="80" y="95" text-anchor="middle" class="ax" font-size="10">${esc(o.centerLabel||'total')}</text></svg>
-  <div class="legend">${items.map((it,i)=>`<button data-i="${i}"><i style="background:${it.color||PAL[i%PAL.length]}"></i><span>${esc(short(it.label,30))}</span><b>${it.value}</b></button>`).join('')}</div></div>`;
+  <div class="legend">${items.map((it,i)=>`<button data-i="${i}"><i style="background:${it.color||PAL[i%PAL.length]}"></i><span>${esc(short(it.label,30))}</span><b>${it.value}<em class="lg-p"> · ${Math.round(it.value/tot*100)}%</em></b></button>`).join('')}</div></div>`;
   $$('[data-i]',el).forEach(n=>n.onclick=()=>o.onClick&&o.onClick(items[+n.dataset.i]));
 }
 
@@ -826,24 +838,32 @@ function columns(el,{days,series,onClick,height=230}){
 /* Pareto: barras + acumulado (mesma escala: topo = 100% do total) */
 function pareto(el,items,o={}){
   const tot=sum(items.map(i=>i.value)); if(!tot){ el.innerHTML='<div class="empty">Sem dados para os filtros atuais.</div>'; return; }
-  const W=Math.max(340,el.clientWidth||700), H=330, m={l:36,r:40,t:14,b:104}, pw=W-m.l-m.r, ph=H-m.t-m.b, n=items.length, slot=pw/n, bw=Math.min(46,slot*.64);
+  const W=Math.max(340,el.clientWidth||700), n=items.length, m={l:36,r:40,t:14,b:60}, pw=W-m.l-m.r, slot=pw/n, bw=Math.min(46,slot*.64);
+  const wrapMode=slot>=84, cpl=Math.max(8,Math.floor(slot/6.4));
+  const wrapLines=l=>{ const w=String(l).split(' '),out=[]; let cur=''; w.forEach(x=>{ if((cur+' '+x).trim().length>cpl && cur){ out.push(cur); cur=x; } else cur=(cur+' '+x).trim(); }); if(cur) out.push(cur); return out.slice(0,5); };
+  const maxLab=Math.max(...items.map(i=>String(i.label).length));
+  m.b = wrapMode ? 22+13*Math.max(...items.map(i=>wrapLines(i.label).length)) : Math.min(230,28+maxLab*4.4);
+  const ph=210, H=m.t+ph+m.b;
   let cum=0,g='',pts=[],vitalEnd=-1;
   items.forEach((it,i)=>{ cum+=it.value; it.cum=cum/tot; if(vitalEnd<0 && it.cum>=.8) vitalEnd=i; });
   items.forEach((it,i)=>{ it.vital=i<=vitalEnd; });
-  for(let t=0;t<=5;t++){ const f=t/5, y=m.t+ph-ph*f; g+=`<line class="gridl" x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}"/><text class="ax" x="${W-m.r+6}" y="${y+3.5}">${t*20}%</text><text class="ax" x="${m.l-6}" y="${y+3.5}" text-anchor="end">${fmtN(tot*f,0)}</text>`; }
+  const stp=[1,2,3,4,5,10,20,25,50,100,200,500,1000].find(x=>tot/x<=7)||Math.ceil(tot/7);
+  const tk=[]; for(let v=0; v<=tot+1e-9; v+=stp) tk.push(v); if(tk[tk.length-1]<tot) tk.push(tot);
+  tk.forEach(v=>{ const f=v/tot, y=m.t+ph-ph*f; g+=`<line class="gridl" x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}"/><text class="ax" x="${W-m.r+6}" y="${y+3.5}">${Math.round(f*100)}%</text><text class="ax" x="${m.l-6}" y="${y+3.5}" text-anchor="end">${v}</text>`; });
   const y80=m.t+ph-ph*.8; g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y80}" y2="${y80}" stroke="${COL.orange}" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${m.l+4}" y="${y80-5}" font-size="10.5" font-weight="700" fill="${COL.orange}">80%</text>`;
   items.forEach((it,i)=>{
     const x=m.l+slot*i+(slot-bw)/2, h=ph*(it.value/tot), y=m.t+ph-h; const col=it.vital?COL.blue:COL.mute;
     g+=`<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(2,h)}" rx="4" fill="${col}" class="col-hover"/>`;
     g+=`<text x="${x+bw/2}" y="${y-5}" text-anchor="middle" font-size="11" font-weight="800" fill="#241414" font-family="Plus Jakarta Sans, Inter, sans-serif">${it.value}</text>`;
     const cx=m.l+slot*i+slot/2, cy=m.t+ph-ph*it.cum; pts.push([cx,cy]);
-    const lab=short(it.label,o.labelLen||24); g+=`<text class="ax" font-size="10.5" transform="translate(${cx+3},${m.t+ph+12}) rotate(40)" text-anchor="start">${esc(lab)}</text>`;
+    if(wrapMode){ g+=`<text class="ax" font-size="10.5" text-anchor="middle">${wrapLines(it.label).map((ln,k)=>`<tspan x="${cx}" y="${m.t+ph+16+k*13}">${esc(ln)}</tspan>`).join('')}</text>`; }
+    else g+=`<text class="ax" font-size="10.5" transform="translate(${cx+3},${m.t+ph+12}) rotate(40)" text-anchor="start">${esc(it.label)}</text>`;
   });
   g+=`<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${COL.red}" stroke-width="2.2" stroke-linejoin="round"/>`;
   pts.forEach(([x,y],i)=>{ g+=`<circle cx="${x}" cy="${y}" r="4" fill="${COL.red}" style="stroke:var(--surface)" stroke-width="2"/>`; });
-  items.forEach((it,i)=>{ g+=`<rect class="hit" data-i="${i}" x="${m.l+slot*i}" y="${m.t}" width="${slot}" height="${ph+(H-m.t-m.b-ph)+90}" fill="transparent" data-tip="${esc(tipOf(it.label,[it.value+' registro(s) · '+pctS(it.value/tot,1),'Acumulado: '+pctS(it.cum,1),it.vital?'● Poucos vitais — priorizar':'Demais causas','Clique para ver os registros']))}"/>`; });
+  items.forEach((it,i)=>{ g+=`<rect class="hit" data-i="${i}" x="${m.l+slot*i}" y="${m.t}" width="${slot}" height="${ph+m.b}" fill="transparent" data-tip="${esc(tipOf(it.label,[it.value+' registro(s) · '+pctS(it.value/tot,1),'Acumulado: '+pctS(it.cum,1),it.vital?'● Poucos vitais — priorizar':'Demais causas','Clique para ver os registros']))}"/>`; });
   el.innerHTML=`<svg width="100%" viewBox="0 0 ${W} ${H}" style="display:block">${g}</svg>
-  <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-soft);margin-top:4px"><span><i style="display:inline-block;width:10px;height:10px;background:${COL.blue};border-radius:3px"></i> Poucos vitais (até 80%)</span><span><i style="display:inline-block;width:10px;height:10px;background:${COL.mute};border-radius:3px"></i> Demais</span><span><i style="display:inline-block;width:14px;height:3px;background:${COL.blue};vertical-align:middle"></i> % acumulado</span></div>`;
+  <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-soft);margin-top:4px"><span><i style="display:inline-block;width:10px;height:10px;background:${COL.blue};border-radius:3px"></i> Poucos vitais (até 80%)</span><span><i style="display:inline-block;width:10px;height:10px;background:${COL.mute};border-radius:3px"></i> Demais</span><span><i style="display:inline-block;width:14px;height:3px;background:${COL.red};vertical-align:middle"></i> % acumulado</span></div>`;
   $$('.hit',el).forEach(r=>r.onclick=()=>o.onClick&&o.onClick(items[+r.dataset.i]));
   return {vital:items.filter(i=>i.vital)};
 }
@@ -869,7 +889,7 @@ function birdPyramid(el,levels,o={}){
 function heat(el,rows,cols,fn,o={}){
   if(!rows.length||!cols.length){ el.innerHTML='<div class="empty">Sem dados para os filtros atuais.</div>'; return; }
   let max=1; const M=rows.map(r=>cols.map(c=>{ const v=fn(r,c); if(v>max)max=v; return v; }));
-  el.innerHTML=`<div style="overflow:auto"><table class="heat"><thead><tr><th></th>${cols.map(c=>`<th class="c">${esc(short(c,o.colLen||12))}</th>`).join('')}<th class="c">Total</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><th title="${esc(r)}">${esc(short(r,o.rowLen||30))}</th>${M[i].map((v,j)=>{ if(!v) return '<td class="z">·</td>'; const a=.14+.86*(v/max); return `<td data-r="${i}" data-c="${j}" style="background:rgba(176,24,26,${a.toFixed(2)});color:${a>.5?'#fff':'#5a1012'}" data-tip="${esc(tipOf(r,[cols[j]+': '+v+' registro(s)','Clique para ver os registros']))}">${v}</td>`; }).join('')}<td style="font-family:Plus Jakarta Sans;font-weight:800;text-align:center">${sum(M[i])}</td></tr>`).join('')}</tbody></table></div>`;
+  el.innerHTML=`<div style="overflow:auto"><table class="heat"><thead><tr><th></th>${cols.map(c=>`<th class="c hc" title="${esc(c)}">${esc(c)}</th>`).join('')}<th class="c">Total</th></tr></thead><tbody>${rows.map((r,i)=>`<tr><th class="hr" title="${esc(r)}">${esc(r)}</th>${M[i].map((v,j)=>{ if(!v) return '<td class="z">·</td>'; const a=.14+.86*(v/max); return `<td data-r="${i}" data-c="${j}" style="background:rgba(176,24,26,${a.toFixed(2)});color:${a>.5?'#fff':'#5a1012'}" data-tip="${esc(tipOf(r,[cols[j]+': '+v+' registro(s)','Clique para ver os registros']))}">${v}</td>`; }).join('')}<td style="font-family:Plus Jakarta Sans;font-weight:800;text-align:center">${sum(M[i])}</td></tr>`).join('')}</tbody></table></div>`;
   $$('td[data-r]',el).forEach(td=>td.onclick=()=>o.onClick&&o.onClick(rows[+td.dataset.r],cols[+td.dataset.c]));
 }
 
@@ -885,7 +905,7 @@ function desvioRows(list){
   return list.map(d=>`<tr class="row" data-id="${d.id}"><td>${thumb(d)}</td><td><b>${esc(d.codigo)}</b></td><td>${fmtD(d.data)}</td><td><span class="pill ${d.turno==='DIURNO'?'orange':'gray'}">${esc(d.turno||'—')}</span></td><td>${esc(d.relator)}</td><td style="min-width:200px">${esc(d.tipo)}${isLS(d)?`<div style="margin-top:4px"><span class="pill red">⚠ Life Saver · ${esc(d.life_saver)}</span></div>`:''}</td><td>${classPill(d.classificacao)}</td><td>${esc(d.area||'—')}</td><td>${statusPill(d.status)}</td></tr>`).join('');
 }
 function ocorrRows(list){
-  return list.map(o=>`<tr class="row" data-id="${o.id}"><td><b>#${o.numero}</b></td><td>${fmtD(o.data)}</td><td><span class="pill ${o.turno==='DIURNO'?'orange':'gray'}">${esc(o.turno||'—')}</span></td><td>${siglaPill(o.classificacao)}</td><td>${o.afastamento==='SIM'?'<span class="pill red">Sim</span>':'<span class="pill green">Não</span>'}</td><td>${esc(o.parte_corpo||'—')}</td><td>${esc(o.lesao||'—')}</td><td>${esc(o.area||'—')}</td><td>${esc(o.colaborador||'—')}</td><td style="min-width:180px">${esc(o.descricao||'—')}</td></tr>`).join('');
+  return list.map(o=>`<tr class="row" data-id="${o.id}"><td><b>#${o.numero}</b>${o.foto_url?' 📷':''}</td><td>${fmtD(o.data)}</td><td><span class="pill ${o.turno==='DIURNO'?'orange':'gray'}">${esc(o.turno||'—')}</span></td><td>${siglaPill(o.classificacao)}</td><td>${o.afastamento==='SIM'?'<span class="pill red">Sim</span>':'<span class="pill green">Não</span>'}</td><td>${esc(o.parte_corpo||'—')}</td><td>${esc(o.lesao||'—')}</td><td>${esc(o.area||'—')}</td><td>${esc(o.colaborador||'—')}</td><td style="min-width:180px">${esc(o.descricao||'—')}</td></tr>`).join('');
 }
 
 function openDrill(title,recs,o={}){
@@ -918,7 +938,7 @@ function openDesvioDetail(id){
 function openOcorrDetail(id){
   const o=S.ocorrencias.find(x=>x.id===id); if(!o) return;
   const g=S.perfil&&S.perfil.perfil==='gestor';
-  const m=openModal({title:`Ocorrência #${o.numero}`,body:dl([['Data',fmtD(o.data)+' · '+esc(o.turno||'')],['Classificação',siglaPill(o.classificacao)+' '+esc(SIGLA_DESC[o.classificacao]||'')],['Gera afastamento',esc(o.afastamento||'—')],['Parte do corpo',esc(o.parte_corpo||'—')],['Tipo de lesão',esc(o.lesao||'—')],['Área',esc(o.area||'—')],['Colaborador',esc(o.colaborador||'—')],['Descrição',esc(o.descricao||'—')]]),
+  const m=openModal({title:`Ocorrência #${o.numero}`,body:(o.foto_url?`<a href="${esc(o.foto_url)}" target="_blank" rel="noopener"><img class="detail-photo" src="${esc(o.foto_url)}" alt="Foto da ocorrência"></a>`:'')+dl([['Data',fmtD(o.data)+' · '+esc(o.turno||'')],['Classificação',siglaPill(o.classificacao)+' '+esc(SIGLA_DESC[o.classificacao]||'')],['Gera afastamento',esc(o.afastamento||'—')],['Parte do corpo',esc(o.parte_corpo||'—')],['Tipo de lesão',esc(o.lesao||'—')],['Área',esc(o.area||'—')],['Colaborador',esc(o.colaborador||'—')],['Descrição',esc(o.descricao||'—')]]),
     footer:`${g?`<button class="btn danger" data-del>Apagar</button><button class="btn primary" data-edit>Editar</button>`:''}<button class="btn" data-close>Fechar</button>`});
   m.$('[data-close]').onclick=m.close;
   if(g){ m.$('[data-edit]').onclick=()=>{ m.close(); openOcorrForm(o); };
@@ -988,14 +1008,20 @@ function openOcorrForm(o={}){
     ${selHTML('oLesao','Classificação da lesão',P.lesao||[],o.lesao,false)}
     <div class="full">${selHTML('oArea','Área do acidente',P.area||[],o.area)}</div>
     <div class="field full"><label>Colaborador envolvido</label><input class="inp" id="oColab" value="${esc(o.colaborador||'')}"></div>
-    <div class="field full"><label>Descrição da ocorrência</label><textarea class="inp" id="oDesc">${esc(o.descricao||'')}</textarea></div></div>`,
+    <div class="field full"><label>Descrição da ocorrência</label><textarea class="inp" id="oDesc">${esc(o.descricao||'')}</textarea></div>
+    <div class="field full"><label>Foto da ocorrência</label><div class="photo-box" id="ocPhotoBox"></div></div></div>`,
     footer:`<button class="btn" data-c>Cancelar</button><button class="btn primary" data-s>${isEdit?'Salvar':'Registrar ocorrência'}</button>`});
+  const ph=bindPhoto('oc',o.foto_url);
+  const syncAf=()=>{ const c=m.$('#oSigla').value, a=m.$('#oAfast'); if(c){ a.value=(c==='FAT'||c==='LWC')?'SIM':'NÃO'; } a.disabled=true; a.title='Definido automaticamente pela classificação (FAT e LWC geram afastamento).'; };
+  m.$('#oSigla').addEventListener('change',syncAf); syncAf();
   m.$('[data-c]').onclick=m.close;
-  m.$('[data-s]').onclick=async()=>{ const v=id=>m.$('#'+id).value;
+  m.$('[data-s]').onclick=async()=>{ const v=id=>m.$('#'+id).value; const sb=m.$('[data-s]');
     const r={data:v('oData'),turno:v('oTurno'),classificacao:v('oSigla'),afastamento:v('oAfast'),parte_corpo:v('oParte')||null,lesao:v('oLesao')||null,area:v('oArea'),colaborador:v('oColab').trim()||null,descricao:v('oDesc').trim()||null};
     if(!r.data||!r.turno||!r.classificacao||!r.area){ toast('Preencha data, turno, classificação e área.','err'); return; }
-    try{ if(isEdit){ await API.updateOcorrencia(o.id,r); Object.assign(o,r); } else { const n=await API.insertOcorrencia(r); S.ocorrencias.push(n); pushNotif({id:'local-o-'+n.id,tipo:'ocorrencia',titulo:'Nova ocorrência registrada',mensagem:`#${n.numero} · ${n.classificacao} · ${n.area||'—'}`,destino:'todos',ref_id:n.id,criado_em:new Date().toISOString()}); }
-      m.close(); toast(isEdit?'Ocorrência atualizada.':'Ocorrência registrada.'); refresh(); }catch(e){ toast(errMsg(e),'err'); } };
+    sb.disabled=true;
+    try{ if(ph.blob) r.foto_url=await API.uploadFoto(ph.blob); else if(ph.removed) r.foto_url=null;
+      if(isEdit){ await API.updateOcorrencia(o.id,r); Object.assign(o,r); } else { const n=await API.insertOcorrencia(r); S.ocorrencias.push(n); pushNotif({id:'local-o-'+n.id,tipo:'ocorrencia',titulo:'Nova ocorrência registrada',mensagem:`#${n.numero} · ${n.classificacao} · ${n.area||'—'}`,destino:'todos',ref_id:n.id,criado_em:new Date().toISOString()}); }
+      m.close(); toast(isEdit?'Ocorrência atualizada.':'Ocorrência registrada.'); refresh(); }catch(e){ toast(errMsg(e),'err'); sb.disabled=false; } };
 }
 
 /* ---------- Mapa do corpo (parte do corpo atingida) ---------- */
@@ -1098,12 +1124,12 @@ function lsStripHTML(){
   const base=applyD(S.desvios,{...FD,life:''}); const cur=FD.life; const names=Object.keys(LS_ICONS);
   const cnt=n=>base.filter(d=>d.life_saver===n).length;
   const sel=cur&&cur!=='__LS__'&&cur!=='__NLS__'?cur:'';
-  const desc=!cur?'Clique no ícone para filtrar todos os indicadores':cur==='__LS__'?'Mostrando: todos os desvios relacionados à Life Saver':cur==='__NLS__'?'Mostrando: desvios fora da Life Saver':`Mostrando: ${esc(cur)} · ${cnt(cur)} desvio(s)`;
-  return `<div class="lsbar"><div class="ls-h"><div><b>Filtro por Life Saver</b><span class="ls-d">${desc}</span></div>${cur?'<button class="ls-clear" data-ls="">Limpar ✕</button>':''}</div>
-  <div class="ls-row">${names.map(n=>{ const c=cnt(n); return `<button class="ls-i ${sel===n?'on':''} ${cur&&sel!==n?'dim':''}" data-ls="${esc(n)}" data-tip="${esc(tipOf(n,[c+' desvio(s)','Clique para filtrar']))}" aria-label="${esc(n)}"><img src="${LS_ICONS[n]}" alt=""><span class="ls-n">${esc(n.replace(/ \(LOTO\)/,''))}</span>${c?`<i class="ls-c">${c}</i>`:''}</button>`; }).join('')}
-  <button class="ls-chip ${cur==='__LS__'?'on':''}" data-ls="__LS__">Todas as Life Saver</button><button class="ls-chip ${cur==='__NLS__'?'on':''}" data-ls="__NLS__">Fora da Life Saver</button></div></div>`;
+  const desc=!cur?'':cur==='__LS__'?'Mostrando: todos os desvios relacionados à Life Saver':cur==='__NLS__'?'Mostrando: desvios fora da Life Saver':`Mostrando: ${esc(cur)} · ${cnt(cur)} desvio(s)`;
+  return `<div class="lsbar"><div class="ls-h"><div><b>Filtro por Life Saver</b>${desc?`<span class="ls-d">${desc}</span>`:''}</div>${cur?'<button class="ls-clear" data-ls="">Limpar ✕</button>':''}</div>
+  <div class="ls-wrap"><div class="ls-row">${names.map(n=>{ const c=cnt(n); return `<button class="ls-i ${sel===n?'on':''} ${cur&&sel!==n?'dim':''}" data-ls="${esc(n)}" data-tip="${esc(tipOf(n,[c+' desvio(s)','Clique para filtrar']))}" aria-label="${esc(n)}"><img src="${LS_ICONS[n]}" alt=""><span class="ls-n">${esc(n.replace(/ \(LOTO\)/,''))}</span>${c?`<i class="ls-c">${c}</i>`:''}</button>`; }).join('')}</div>
+  <div class="ls-side"><button class="ls-chip ${!cur?'on':''}" data-ls="">Todos os desvios</button><button class="ls-chip ${cur==='__LS__'?'on':''}" data-ls="__LS__">Todas as Life Saver</button><button class="ls-chip ${cur==='__NLS__'?'on':''}" data-ls="__NLS__">Fora da Life Saver</button></div></div></div></div>`;
 }
-function bindLs(c){ $$('[data-ls]',c).forEach(b=>b.onclick=()=>{ const v=b.dataset.ls; FD.life=(FD.life===v)?'':v; refresh(); }); }
+function bindLs(c){ $$('[data-ls]',c).forEach(b=>b.onclick=()=>{ const v=b.dataset.ls; FD.life=(v&&FD.life===v)?'':v; refresh(); }); }
 function renderPage(){
   const c=$('#content'); const fn={desvios:pgDesvios,ocorrencias:pgOcorrencias,humana:pgHumana,'lista-desvios':pgListaDesvios,'lista-ocorr':pgListaOcorr,registrar:pgRegistrar,ranking:pgRanking,admin:pgAdmin}[S.page];
   try{ fn(c); if(['desvios','humana','lista-desvios','ranking'].includes(S.page)){ c.insertAdjacentHTML('afterbegin',lsStripHTML()); bindLs(c); } if(['desvios','ocorrencias','humana'].includes(S.page)){ c.insertAdjacentHTML('afterbegin',qaHTML()); $$('[data-qa]',c).forEach(b=>b.onclick=()=>b.dataset.qa==='d'?(location.hash='#/registrar'):openOcorrForm()); } countUp(); }catch(e){ console.error(e); c.innerHTML=`<div class="card"><div class="empty">Erro ao montar a página: ${esc(e.message)}</div></div>`; }
@@ -1116,7 +1142,7 @@ function daysOf(list){ if(!list.length) return []; const ds=list.map(d=>d.data).
 function turnoSeries(days,list){ return ['DIURNO','NOTURNO'].map(t=>({key:t,label:t==='DIURNO'?'Diurno':'Noturno',color:TURNO_COL[t],values:days.map(d=>list.filter(x=>x.data===d&&x.turno===t).length)})); }
 function lastAccidentDays(){ const l=S.ocorrencias.filter(o=>o.classificacao==='LWC'||o.classificacao==='FAT'||o.afastamento==='SIM').map(o=>o.data).sort(); if(!l.length) return null; return Math.max(0,diffDays(l[l.length-1],todayISO())); }
 const kpi = (label,val,sub,cls='',id='') => `<${id?'button':'div'} class="kpi ${cls}" ${id?`data-k="${id}"`:''}><div class="k-l">${label}</div><div class="k-v ${typeof val==='string'&&val.length>7?'t':''}">${val}</div><div class="k-s">${sub||'&nbsp;'}</div></${id?'button':'div'}>`;
-const cardH = (title,sub,body,extra='',hint=true) => `<div class="card ${extra}"><h3>${title}${hint?`<span class="hint">${ico('click','width="13" height="13"')} clique</span>`:''}</h3><div class="sub">${sub||''}</div>${body}</div>`;
+const cardH = (title,sub,body,extra='',hint=true) => `<div class="card ${extra}"><h3>${title}</h3>${body}</div>`;
 const applyFD = (key,val)=>()=>{ FD[key]=val; refresh(); };
 const applyFO = (key,val)=>()=>{ FO[key]=val; refresh(); };
 function dBar(listAll,field,title,applyKey){ return it=>openDrill(`${title}: ${it.label}`,listAll.filter(d=>d[field]===it.key),{apply:applyKey?applyFD(applyKey,it.key):null}); }
